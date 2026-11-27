@@ -3,6 +3,7 @@ import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { ThemeProvider } from './context/ThemeContext';
 import { AuthProvider } from './context/AuthContext';
 import { ToastProvider } from './components/ui/Toast';
+import { CallProvider } from './context/CallContext';
 import ProtectedRoute from './components/auth/ProtectedRoute';
 
 // Public Pages
@@ -38,8 +39,9 @@ export default function App() {
     <ThemeProvider>
       <ToastProvider>
         <AuthProvider>
-          <BrowserRouter>
-            <Routes>
+          <CallProvider>
+            <BrowserRouter>
+              <Routes>
               {/* Public Marketing & Information Routes */}
               <Route path="/" element={<LandingPage />} />
               <Route path="/about" element={<AboutPage />} />
@@ -142,7 +144,8 @@ export default function App() {
               <Route path="*" element={<Navigate to="/chat" replace />} />
             </Routes>
           </BrowserRouter>
-        </AuthProvider>
+        </CallProvider>
+      </AuthProvider>
       </ToastProvider>
     </ThemeProvider>
   );
