@@ -69,17 +69,17 @@ class InitiateCallAPIView(APIView):
                 )
 
                 # Send real-time incoming call alert to recipient
-                try:
-                    if channel_layer:
-                        call_notification = {
-                            'type': 'incoming_call',
-                            'action': 'incoming_call',
-                            'call_id': str(call_obj.id),
-                            'room_id': room_id,
-                            'call_type': call_type,
-                            'caller': ContactUserSerializer(request.user).data,
-                            'conversation_id': str(conv.id) if conv else None,
-                        }
+                if channel_layer:
+                    call_notification = {
+                        'type': 'incoming_call',
+                        'action': 'incoming_call',
+                        'call_id': str(call_obj.id),
+                        'room_id': room_id,
+                        'call_type': call_type,
+                        'caller': ContactUserSerializer(request.user).data,
+                        'conversation_id': str(conv.id) if conv else None,
+                    }
+                    try:
                         async_to_sync(channel_layer.group_send)(
                             f"user_{target_user.id}",
                             {
@@ -87,7 +87,11 @@ class InitiateCallAPIView(APIView):
                                 'notification': call_notification,
                             }
                         )
-                        if conv:
+                    except Exception as e:
+                        print(f"Call notification to user failed: {e}")
+
+                    if conv:
+                        try:
                             async_to_sync(channel_layer.group_send)(
                                 f"chat_{conv.id}",
                                 {
@@ -99,8 +103,8 @@ class InitiateCallAPIView(APIView):
                                     'conversation_id': str(conv.id),
                                 }
                             )
-                except Exception as e:
-                    print(f"Call notification dispatch failed: {e}")
+                        except Exception as e:
+                            print(f"Call event to conversation failed: {e}")
 
             return Response(CallSerializer(call_obj, context={'request': request}).data, status=status.HTTP_201_CREATED)
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
@@ -154,7 +158,7 @@ class CallActionAPIView(APIView):
                 call_obj.ended_at = timezone.now()
                 call_obj.save(update_fields=['status', 'ended_at'])
 
-            # Broadcast call status update to room and conversation
+            # Broadcast call status update to room, conversation, and user channels
             try:
                 if channel_layer:
                     async_to_sync(channel_layer.group_send)(
@@ -178,6 +182,19 @@ class CallActionAPIView(APIView):
                                 'action': action,
                             }
                         )
+                    # Notify participants directly on their personal user channels
+                    for part in call_obj.participants.all():
+                        if part.user_id != request.user.id:
+                            async_to_sync(channel_layer.group_send)(
+                                f"user_{part.user_id}",
+                                {
+                                    'type': 'call_status_event',
+                                    'call_id': str(call_obj.id),
+                                    'room_id': call_obj.room_id,
+                                    'status': call_obj.status,
+                                    'action': action,
+                                }
+                            )
             except Exception:
                 pass
 

@@ -298,7 +298,7 @@ class ChatConsumer(AsyncWebsocketConsumer):
         }))
 
     async def call_incoming_event(self, event):
-        if event.get('caller', {}).get('id') != str(self.user.id):
+        if str(event.get('caller', {}).get('id')) != str(self.user.id):
             await self.send(text_data=json.dumps({
                 'type': 'incoming_call',
                 'action': 'incoming_call',
@@ -310,13 +310,18 @@ class ChatConsumer(AsyncWebsocketConsumer):
             }))
 
     async def call_status_event(self, event):
+        action = event.get('action', 'status')
         await self.send(text_data=json.dumps({
-            'type': f"call_{event['action']}",
-            'action': f"call_{event['action']}",
-            'call_id': event['call_id'],
-            'room_id': event['room_id'],
-            'status': event['status'],
+            'type': f"call_{action}",
+            'action': f"call_{action}",
+            'call_id': event.get('call_id'),
+            'room_id': event.get('room_id'),
+            'status': event.get('status'),
         }))
+
+    async def send_notification_event(self, event):
+        notification = event.get('notification', {})
+        await self.send(text_data=json.dumps(notification))
 
     async def call_signal_relay_event(self, event):
         if event['sender_id'] != str(self.user.id):
@@ -574,7 +579,35 @@ class NotificationConsumer(AsyncWebsocketConsumer):
 
     async def receive(self, text_data):
         # Client can ping/heartbeat
-        pass
+        try:
+            data = json.loads(text_data)
+            if data.get('type') == 'ping':
+                await self.send(text_data=json.dumps({'type': 'pong'}))
+        except Exception:
+            pass
 
     async def send_notification_event(self, event):
-        await self.send(text_data=json.dumps(event['notification']))
+        notification = event.get('notification', {})
+        await self.send(text_data=json.dumps(notification))
+
+    async def call_incoming_event(self, event):
+        if str(event.get('caller', {}).get('id')) != str(self.user.id):
+            await self.send(text_data=json.dumps({
+                'type': 'incoming_call',
+                'action': 'incoming_call',
+                'call_id': event['call_id'],
+                'room_id': event['room_id'],
+                'call_type': event['call_type'],
+                'caller': event['caller'],
+                'conversation_id': event.get('conversation_id'),
+            }))
+
+    async def call_status_event(self, event):
+        action = event.get('action', 'status')
+        await self.send(text_data=json.dumps({
+            'type': f"call_{action}",
+            'action': f"call_{action}",
+            'call_id': event.get('call_id'),
+            'room_id': event.get('room_id'),
+            'status': event.get('status'),
+        }))
